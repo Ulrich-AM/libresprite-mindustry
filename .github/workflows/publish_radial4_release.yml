@@ -1,0 +1,76 @@
+name: Publish Radial4 v0.1.0 Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish_radial4_release.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish verified Windows artifact
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify successful Windows build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: '46804458896'
+          SOURCE_SHA: 'efbc4488103e2d0768248cc0ef7efe71160175c9'
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion)" = "success"
+          test "$(gh run view "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$SOURCE_SHA"
+
+      - name: Download the completed Windows build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: '46804458896'
+        run: |
+          set -euo pipefail
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" \
+            -n LibreSprite-Radial4-Windows -D release-files
+          test -s release-files/Radial4-Windows.zip
+          unzip -t release-files/Radial4-Windows.zip
+          unzip -Z1 release-files/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libresprite.exe'
+
+      - name: Publish GitHub prerelease with ZIP
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: 'radial4-v0.1.0'
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Nothing to publish."
+            exit 0
+          fi
+
+          cat > release-notes.md <<'EOF'
+          Native LibreSprite build with **Radial4**, a four-quadrant symmetry mode.
+
+          - Live horizontal and vertical stroke reflections, combined with rotated copies
+          - Native R4 symmetry toolbar control
+          - Canvas-centered guides and a draggable symmetry center
+          - Undo/redo uses LibreSprite's drawing pipeline
+          - Build and standalone geometry tests passed on Windows
+
+          **Installation:** Download `Radial4-Windows.zip`, extract it, and run `libresprite.exe` inside the `Radial4-Windows` folder.
+
+          This is a first test release. The Windows application compiled successfully, but interactive in-editor testing is still recommended before relying on it for production artwork.
+
+          Source changes and the build workflow are in this repository. Upstream LibreSprite is GPL-2.0 licensed.
+          EOF
+
+          gh release create "$TAG" release-files/Radial4-Windows.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "LibreSprite Mindustry Radial4 v0.1.0" \
+            --notes-file release-notes.md \
+            --prerelease
