@@ -1,0 +1,110 @@
+name: Repair SDL3 runtime and publish Radial4 v0.1.1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/repair_sdl3_release.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    name: Verify repaired portable app and publish release
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download verified v0.1.0 executable package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh run download 46804458896 -R "$env:GITHUB_REPOSITORY" -n LibreSprite-Radial4-Windows -D release-files
+          if (-not (Test-Path 'release-files/Radial4-Windows.zip')) { throw 'Original compiled ZIP is missing' }
+          Expand-Archive -LiteralPath 'release-files/Radial4-Windows.zip' -DestinationPath unpacked -Force
+          if (-not (Test-Path 'unpacked/Radial4-Windows/libresprite.exe')) { throw 'Compiled executable is missing' }
+
+      - name: Set up current SDL3 runtime
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          release: false
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-sdl3
+
+      - name: Replace older or missing SDL3.dll with a compatible copy
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          test -s /ucrt64/bin/SDL3.dll
+          test -s unpacked/Radial4-Windows/libresprite.exe
+          test -s unpacked/Radial4-Windows/SDL2.dll
+          cp -f /ucrt64/bin/SDL3.dll unpacked/Radial4-Windows/SDL3.dll
+          test -s unpacked/Radial4-Windows/SDL3.dll
+          echo "Bundled SDL3.dll from current UCRT64 distribution"
+
+      - name: Check SDL3 version and smoke-test packaged LibreSprite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appFolder = (Resolve-Path 'unpacked/Radial4-Windows').Path
+          $exe = Join-Path $appFolder 'libresprite.exe'
+
+          @'
+          import ctypes
+          import os
+          from pathlib import Path
+          folder = Path("unpacked/Radial4-Windows").resolve()
+          assert (folder / "SDL2.dll").is_file(), "SDL2 compatibility DLL not present"
+          os.add_dll_directory(str(folder))
+          library = ctypes.WinDLL(str(folder / "SDL3.dll"))
+          library.SDL_GetVersion.restype = ctypes.c_int
+          version = library.SDL_GetVersion()
+          print("Packaged SDL3 version:", version // 1000000, (version // 1000) % 1000, version % 1000)
+          assert version >= 3002012, "SDL3 version too old for SDL2 compatibility"
+          '@ | python -
+
+          $env:PATH = "$appFolder;$env:SystemRoot\System32;$env:SystemRoot"
+          $process = Start-Process -FilePath $exe -ArgumentList '--version' -WorkingDirectory $appFolder -PassThru -NoNewWindow
+          if (-not $process.WaitForExit(30000)) {
+            $process.Kill()
+            throw 'LibreSprite did not exit after --version, possible launch error'
+          }
+          if ($process.ExitCode -ne 0) { throw "LibreSprite returned exit code $($process.ExitCode)" }
+          Write-Host 'Portable LibreSprite started with only packaged DLLs'
+
+      - name: Repackage ZIP and publish GitHub prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path 'unpacked/Radial4-Windows' -DestinationPath 'Radial4-Windows.zip' -CompressionLevel Optimal -Force
+          if (-not (Test-Path 'Radial4-Windows.zip')) { throw 'ZIP packaging failed' }
+          gh release view radial4-v0.1.1 -R "$env:GITHUB_REPOSITORY" --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) { throw 'Release v0.1.1 already exists, refusing overwrite' }
+
+          $notes = @'
+          ## SDL3 startup fix
+
+          This release fixes the SDL error where sdl2-compat 2.32.74 reports an old SDL3 library.
+
+          The package now includes a matching SDL3.dll alongside libresprite.exe. The workflow checks SDL3's version and starts LibreSprite using only packaged DLLs on the PATH.
+
+          ## Install
+
+          1. Remove the previous Radial4-Windows folder, or extract this ZIP into a fresh folder
+          2. Extract Radial4-Windows.zip
+          3. Run libresprite.exe inside Radial4-Windows
+
+          Radial4 has live mirrored and rotated strokes, an R4 toolbar option, and symmetry guides. Interactive GUI drawing is not yet manually validated.
+
+          Test release based on successful Windows application build #2, with corrected SDL runtime packaging.
+          '@
+          gh release create radial4-v0.1.1 'Radial4-Windows.zip' --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title 'LibreSprite Mindustry Radial4 v0.1.1 (SDL3 fix)' --notes "$notes" --prerelease
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed' }
