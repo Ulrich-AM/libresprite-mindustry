@@ -132,13 +132,13 @@ EDITS = [
          '''    else if (item == at(6)) {
       // Also exclusive: it replaces every other flag.
       mode = at(6)->isSelected() ? (int)app::gen::SymmetryMode::ROTATIONAL_90
-                                   : (int)app::gen::SymmetryMode::NONE;
+                                  : (int)app::gen::SymmetryMode::NONE;
     }
     else {''',
          '''    else if (item == at(6)) {
       // Also exclusive: it replaces every other flag.
       mode = at(6)->isSelected() ? (int)app::gen::SymmetryMode::ROTATIONAL_90
-                                   : (int)app::gen::SymmetryMode::NONE;
+                                  : (int)app::gen::SymmetryMode::NONE;
     }
     else if (item == at(7)) {
       mode = at(7)->isSelected() ? (int)app::gen::SymmetryMode::RADIAL_4
