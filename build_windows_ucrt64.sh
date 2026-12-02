@@ -24,6 +24,7 @@ pacman -S --needed --noconfirm \
   mingw-w64-ucrt-x86_64-libwebp \
   mingw-w64-ucrt-x86_64-pixman \
   mingw-w64-ucrt-x86_64-SDL2 \
+  mingw-w64-ucrt-x86_64-sdl3 \
   mingw-w64-ucrt-x86_64-SDL2_image \
   mingw-w64-ucrt-x86_64-tinyxml2 \
   mingw-w64-ucrt-x86_64-zlib \
@@ -56,11 +57,15 @@ EXE="$SRC/build/bin/libresprite.exe"
 test -f "$EXE"
 rm -f "$SRC/build/bin/gen.exe"
 node "$SRC/packaging/windows/package_win.js" "$EXE"
+# sdl2-compat opens SDL3.dll dynamically, so the import scanner may miss it
+test -s /ucrt64/bin/SDL3.dll
+cp -f /ucrt64/bin/SDL3.dll "$SRC/build/bin/SDL3.dll"
 
 python3 - "$SRC/build/bin" "$ROOT/Radial4-Windows.zip" <<'PY'
 from pathlib import Path
 import sys, zipfile
 source, output = map(Path, sys.argv[1:])
+assert (source / "SDL3.dll").is_file(), "SDL3 runtime must ship with the portable app"
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for file in source.rglob("*"):
         if file.is_file():
