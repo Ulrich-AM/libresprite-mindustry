@@ -41,6 +41,7 @@ jobs:
             mingw-w64-ucrt-x86_64-libwebp
             mingw-w64-ucrt-x86_64-pixman
             mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-sdl3
             mingw-w64-ucrt-x86_64-SDL2_image
             mingw-w64-ucrt-x86_64-tinyxml2
             mingw-w64-ucrt-x86_64-zlib
@@ -77,11 +78,15 @@ jobs:
           set -euo pipefail
           rm -f upstream/build/bin/gen.exe
           node upstream/packaging/windows/package_win.js upstream/build/bin/libresprite.exe
+          # sdl2-compat loads SDL3 dynamically, so DLL import scanning can miss it
+          test -s /ucrt64/bin/SDL3.dll
+          cp -f /ucrt64/bin/SDL3.dll upstream/build/bin/SDL3.dll
           python3 - <<'PY'
           from pathlib import Path
           import zipfile
           folder = Path("upstream/build/bin")
           assert (folder / "libresprite.exe").is_file()
+          assert (folder / "SDL3.dll").is_file(), "SDL3 runtime must ship with SDL2 compatibility library"
           with zipfile.ZipFile("Radial4-Windows.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
               for path in folder.rglob("*"):
                   if path.is_file():
@@ -91,6 +96,36 @@ jobs:
                   z.write(license_path, "Radial4-Windows/LICENSE.txt")
           print("Created Radial4-Windows.zip")
           PY
+
+      - name: Verify the packaged Windows SDL runtime and startup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appFolder = (Resolve-Path 'upstream/build/bin').Path
+          $exe = Join-Path $appFolder 'libresprite.exe'
+          $dll = Join-Path $appFolder 'SDL3.dll'
+          if (-not (Test-Path $dll)) { throw 'SDL3.dll missing from the portable build' }
+
+          @'
+          import os, sys, ctypes
+          from pathlib import Path
+          folder = Path("upstream/build/bin").resolve()
+          os.add_dll_directory(str(folder))
+          sdl = ctypes.WinDLL(str(folder / "SDL3.dll"))
+          sdl.SDL_GetVersion.restype = ctypes.c_int
+          version = sdl.SDL_GetVersion()
+          print("Bundled SDL3 version:", version // 1000000, (version // 1000) % 1000, version % 1000)
+          assert version >= 3002012, "SDL3.dll is older than the SDL2 compatibility requirement"
+          '@ | python -
+
+          # Only the package and Windows system directories may supply DLLs.
+          $env:PATH = "$appFolder;$env:SystemRoot\System32;$env:SystemRoot"
+          $process = Start-Process -FilePath $exe -ArgumentList '--version' -WorkingDirectory $appFolder -PassThru -NoNewWindow
+          if (-not $process.WaitForExit(30000)) {
+            $process.Kill()
+            throw 'Portable LibreSprite failed to exit after --version (possible GUI runtime error)'
+          }
+          if ($process.ExitCode -ne 0) { throw "Portable LibreSprite --version exited with $($process.ExitCode)" }
 
       - name: Upload portable LibreSprite with Radial4
         uses: actions/upload-artifact@v4
