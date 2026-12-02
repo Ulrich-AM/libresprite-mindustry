@@ -1,0 +1,100 @@
+name: Build LibreSprite Radial4 (Windows)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Compile and package Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out Radial4 patch
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          release: false
+          update: false
+          install: >-
+            base-devel
+            git
+            python
+            mingw-w64-ucrt-x86_64-nodejs
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-giflib
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-libwebp
+            mingw-w64-ucrt-x86_64-pixman
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-SDL2_image
+            mingw-w64-ucrt-x86_64-tinyxml2
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-libarchive
+
+      - name: Test the patch and geometry
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          python3 tests/test_patch_application.py
+          python3 tests/test_native_algorithm.py
+
+      - name: Download pinned LibreSprite source and apply patch
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          git clone --recursive https://github.com/LibreSprite/LibreSprite.git upstream
+          git -C upstream checkout --detach 5f8c7ed908245d0663bb2715f1730d76273c032e
+          git -C upstream submodule update --init --recursive
+          python3 apply_patch.py upstream --check
+          python3 apply_patch.py upstream
+
+      - name: Compile LibreSprite
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -S upstream -B upstream/build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
+          cmake --build upstream/build --target libresprite --parallel 4
+          test -f upstream/build/bin/libresprite.exe
+
+      - name: Collect runtime DLLs and create portable ZIP
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          rm -f upstream/build/bin/gen.exe
+          node upstream/packaging/windows/package_win.js upstream/build/bin/libresprite.exe
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          folder = Path("upstream/build/bin")
+          assert (folder / "libresprite.exe").is_file()
+          with zipfile.ZipFile("Radial4-Windows.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+              for path in folder.rglob("*"):
+                  if path.is_file():
+                      z.write(path, "Radial4-Windows/" + path.relative_to(folder).as_posix())
+              license_path = Path("upstream/LICENSE.txt")
+              if license_path.is_file():
+                  z.write(license_path, "Radial4-Windows/LICENSE.txt")
+          print("Created Radial4-Windows.zip")
+          PY
+
+      - name: Upload portable LibreSprite with Radial4
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibreSprite-Radial4-Windows
+          path: Radial4-Windows.zip
+          if-no-files-found: error
