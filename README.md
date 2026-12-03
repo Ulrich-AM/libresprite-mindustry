@@ -1,21 +1,52 @@
-# LibreSprite Mindustry: Radial4
+# LibreSprite Mindustry
 
-A lightweight native LibreSprite customization for drawing four-quadrant pixel art with horizontal and vertical mirroring plus 90-degree rotated reflections.
+A customized Windows build of [LibreSprite](https://github.com/LibreSprite/LibreSprite) with native tools for Mindustry sprite workflows.
 
-The source patch adds an **R4** button to the symmetry toolbar, live stroke duplication, canvas guide lines, and a movable symmetry center. It produces up to eight unique copies of a stroke within four canvas quadrants.
+## Tools
 
-## Build
+### Radial4 (R4)
 
-A GitHub Actions Windows build will download a pinned upstream LibreSprite source revision, apply `apply_patch.py`, compile a modified LibreSprite executable, and upload a downloadable Windows ZIP to the workflow's **Artifacts** area.
+The **R4** button in the symmetry toolbar combines horizontal and vertical mirroring with 90-degree rotated reflections. The canvas shows guides and a draggable center. R4 is independent of 3D Paint, so both modes can be used together.
 
-This repository contains a patch and build tooling, not the entire upstream LibreSprite source tree. Upstream: https://github.com/LibreSprite/LibreSprite
+### 3D Paint
 
-Until an Actions build completes successfully, the patch and workflow should be treated as unverified against the full application.
+Paint over existing shades with another material's three-tone palette. 3D Paint reads the color *already under the brush* and paints the corresponding tone from the chosen material set.
 
-## Use
+| Existing pixel | Selected red set produces |
+|---|---|
+| Gray shadow \`#494D67\` | Red shadow \`#780F21\` |
+| Gray midtone \`#75758A\` | Red midtone \`#B42222\` |
+| Gray highlight \`#A6A6A8\` | Red highlight \`#D56650\` |
+| Unrecognized or transparent pixel | Red midtone \`#B42222\` |
 
-In the modified editor, choose **R4** on the symmetry toolbar. Drawing then uses horizontal/vertical mirrors combined with 90-degree rotations, with visible center guides. For precise four-quadrant rotational symmetry, a square canvas is recommended.
+Use the **3D Paint** checkbox in the drawing context bar to turn the mode on or off. Select a destination material from the adjacent dropdown and click **Sets...** to open the palette editor.
 
-## License
+The palette editor lets you:
+- create or delete sets (up to 32), or edit the name and three main colors
+- add any number of shadow, midtone, and highlight **aliases** as comma-separated \`#RRGGBB\` values
+- keep the palette sets between sessions using LibreSprite preferences
 
-LibreSprite is licensed under GPL-2.0. Changes to the program must comply with the upstream license. See https://github.com/LibreSprite/LibreSprite/blob/master/LICENSE.txt .
+The current implementation is restricted to **RGB sprites** and exact six-digit RGB matches. It produces opaque paint colors and treats unknown pixels as the target midtone. Indexed and grayscale sprites use LibreSprite's original painting behavior.
+
+Normal erasing and non-paint effects remain unchanged. Existing pixel colors map by their registered tone even when they belong to a different material set.
+
+## Windows downloads
+
+See [Releases](https://github.com/Ulrich-AM/libresprite-mindustry/releases). Extract the portable ZIP to a fresh folder and run \`Radial4-Windows/libresprite.exe\`. Do not mix DLL files with an older installation.
+
+## Reproducible build
+
+The GitHub Actions workflow in \`.github/workflows/radial4_windows.yml\` downloads the pinned upstream LibreSprite revision, applies \`apply_patch.py\` (Radial4), then \`apply_paint3d.py\` (3D Paint), compiles on Windows UCRT64, verifies the SDL3 runtime, and publishes a Windows artifact.
+
+Local builds are available through \`build_windows_ucrt64.sh\` in MSYS2 UCRT64 on Windows.
+
+## Technical notes
+
+- The patch is kept separate from upstream source for easier upgrades.
+- Source color matching uses a single palette database per stroke.
+- Tone matching prefers the first registered set when a color is assigned to more than one tone.
+- Pixel edits go through LibreSprite's existing tool-loop, selection mask and undo mechanisms.
+- The same palette database is tested independently with C++ unit tests.
+- An automated build/startup check does not replace a manual in-editor drawing test.
+
+LibreSprite is GPL-2.0 licensed. Redistributed builds and source changes must retain its licensing obligations.
