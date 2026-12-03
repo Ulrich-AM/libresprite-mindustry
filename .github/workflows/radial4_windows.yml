@@ -53,6 +53,7 @@ jobs:
           set -euo pipefail
           python3 tests/test_patch_application.py
           python3 tests/test_native_algorithm.py
+          python3 tests/test_paint3d_palette.py
 
       - name: Download pinned LibreSprite source and apply patch
         shell: msys2 {0}
@@ -63,6 +64,8 @@ jobs:
           git -C upstream submodule update --init --recursive
           python3 apply_patch.py upstream --check
           python3 apply_patch.py upstream
+          python3 apply_paint3d.py upstream --check
+          python3 apply_paint3d.py upstream
 
       - name: Compile LibreSprite
         shell: msys2 {0}
