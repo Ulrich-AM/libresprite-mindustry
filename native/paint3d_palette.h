@@ -163,6 +163,13 @@ public:
     return 1;
   }
 
+  uint32_t midtone(int targetSet) const {
+    if (sets.empty()) return 0;
+    if (targetSet < 0 || targetSet >= (int)sets.size())
+      targetSet = 0;
+    return sets[targetSet].shades[1];
+  }
+
   uint32_t remap(uint32_t rgb, int targetSet) const {
     if (sets.empty()) return rgb & 0xFFFFFFu;
     if (targetSet < 0 || targetSet >= (int)sets.size())
