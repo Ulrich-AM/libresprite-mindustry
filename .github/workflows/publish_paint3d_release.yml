@@ -1,0 +1,86 @@
+name: Publish LibreSprite Mindustry v0.2.0 (3D Paint)
+
+on:
+  workflow_run:
+    workflows: ["Build LibreSprite Radial4 (Windows)"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish tested Windows build
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == 'd1ee5da1e71154d8567c9ed99387ffae837424ac'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download successful Windows artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" \
+            -n LibreSprite-Radial4-Windows -D release
+          test -s release/Radial4-Windows.zip
+          unzip -tq release/Radial4-Windows.zip
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libresprite.exe'
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/SDL3.dll'
+          mv release/Radial4-Windows.zip release/LibreSprite-Mindustry-3DPaint-Windows.zip
+
+      - name: Create v0.2.0 prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mindustry-v0.2.0
+          SOURCE_SHA: d1ee5da1e71154d8567c9ed99387ffae837424ac
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already published."
+            exit 0
+          fi
+
+          cat > release-notes.md <<'EOF'
+          ## 3D Paint (new)
+
+          - Paint by registered shadow, midtone and highlight category instead of a fixed RGB color
+          - Uses the destination material's corresponding shade, including when the source belongs to a different set
+          - Unknown or transparent pixels become the selected set's midtone
+          - Two included sets: Gray Metal (#494D67, #75758A, #A6A6A8) and Red Armor (#780F21, #B42222, #D56650)
+          - 3D Paint checkbox, target set dropdown and Sets... palette editor in the drawing context bar
+          - Create, edit and delete material sets and add shadow/midtone/highlight aliases
+          - Palette settings persist in LibreSprite preferences
+
+          **Limitations:** The feature currently supports RGB sprites only and paints opaque pixels. Interactive UI and drawing behavior still need a first manual test.
+
+          ## Radial4
+
+          Preserves the native R4 symmetry mode, including live reflections/rotations and canvas guides.
+
+          ## Windows installation
+
+          1. Download LibreSprite-Mindustry-3DPaint-Windows.zip
+          2. Extract it into a **fresh folder**. Avoid mixing with older v0.1.x DLLs
+          3. Open Radial4-Windows and launch libresprite.exe
+          4. Select a pencil or similar RGB drawing tool, enable 3D Paint, pick a palette and paint
+
+          CI compiled the full Windows executable, ran standalone C++ palette and geometry tests, validated the native source patches, verified its packaged SDL3 version, and smoke-tested startup. This is a prerelease because hands-on drawing testing remains outstanding.
+
+          Source code: https://github.com/Ulrich-AM/libresprite-mindustry
+          Original LibreSprite: https://github.com/LibreSprite/LibreSprite
+          EOF
+
+          gh release create "$TAG" release/LibreSprite-Mindustry-3DPaint-Windows.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE_SHA" \
+            --title "LibreSprite Mindustry v0.2.0 (3D Paint)" \
+            --notes-file release-notes.md \
+            --prerelease
