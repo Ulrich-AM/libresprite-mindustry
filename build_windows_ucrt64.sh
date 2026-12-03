@@ -32,6 +32,7 @@ pacman -S --needed --noconfirm \
 
 python3 "$ROOT/tests/test_patch_application.py"
 python3 "$ROOT/tests/test_native_algorithm.py"
+python3 "$ROOT/tests/test_paint3d_palette.py"
 
 if [[ ! -d "$SRC/.git" ]]; then
   git clone --recursive https://github.com/LibreSprite/LibreSprite.git "$SRC"
@@ -48,6 +49,10 @@ git -C "$SRC" submodule update --init --recursive
 if ! grep -q 'value id="RADIAL_4"' "$SRC/data/pref.xml"; then
   python3 "$ROOT/apply_patch.py" "$SRC" --check
   python3 "$ROOT/apply_patch.py" "$SRC"
+fi
+if [[ ! -f "$SRC/src/app/tools/paint3d_palette.h" ]]; then
+  python3 "$ROOT/apply_paint3d.py" "$SRC" --check
+  python3 "$ROOT/apply_paint3d.py" "$SRC"
 fi
 
 cmake -S "$SRC" -B "$SRC/build" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
