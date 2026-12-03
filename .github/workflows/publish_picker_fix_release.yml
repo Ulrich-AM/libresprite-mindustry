@@ -1,0 +1,73 @@
+name: Publish LibreSprite Mindustry v0.2.1 (Color Picker Fix)
+
+on:
+  workflow_run:
+    workflows: ["Build LibreSprite Radial4 (Windows)"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish tested Windows build
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == '53e82a5a94d53295fb002550b0eb38a4c3b3a67a'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download successful Windows artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" \
+            -n LibreSprite-Radial4-Windows -D release
+          test -s release/Radial4-Windows.zip
+          unzip -tq release/Radial4-Windows.zip
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libresprite.exe'
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/SDL3.dll'
+          mv release/Radial4-Windows.zip release/LibreSprite-Mindustry-v0.2.1-Windows.zip
+
+      - name: Publish color picker fix prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mindustry-v0.2.1
+          SOURCE_SHA: 53e82a5a94d53295fb002550b0eb38a4c3b3a67a
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists."
+            exit 0
+          fi
+
+          cat > notes.md <<'EOF'
+          ## v0.2.1: Color selector position fix
+
+          Corrected a long-standing LibreSprite HSV-value conversion bug that made the indicator in the Tint/Shade/Tone color selector drift away from the selected mouse position.
+
+          Previously, the color's Value component was calculated using luminance on a 0–255 scale but treated as HSV brightness on a 0–100 scale. This was most visible in desaturated/light colors and at different vertical positions. Now the color picker uses actual HSV Value consistently for RGB, HSV, and indexed source colors.
+
+          - Fix applies to color selection, not global mouse positions
+          - Preserves native 3D Paint with customizable three-tone palettes and aliases
+          - Preserves Radial4 symmetry and guides
+          - Keeps bundled SDL3 and startup verification
+
+          Download the Windows ZIP, extract to a **new folder**, then run `Radial4-Windows/libresprite.exe`.
+
+          The application was compiled and launched by Windows CI. In-editor interactive testing is still recommended, so this remains a prerelease.
+          EOF
+
+          gh release create "$TAG" release/LibreSprite-Mindustry-v0.2.1-Windows.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE_SHA" \
+            --title "LibreSprite Mindustry v0.2.1 (Color Picker Fix)" \
+            --notes-file notes.md \
+            --prerelease
