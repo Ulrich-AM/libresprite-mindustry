@@ -54,12 +54,14 @@ public:
         continue;
 
       const auto source = src->getPixel(x, y);
-      // Ignore hidden RGB under fully transparent pixels
-      const uint32_t rgb = doc::rgba_geta(source) ?
+      // Fully transparent pixels are always treated as unknown
+      const uint32_t rgb =
         ((uint32_t)doc::rgba_getr(source) << 16) |
         ((uint32_t)doc::rgba_getg(source) << 8) |
-         (uint32_t)doc::rgba_getb(source) : 0xFFFFFFFFu;
-      const uint32_t result = m_database.remap(rgb, m_activeSet);
+         (uint32_t)doc::rgba_getb(source);
+      const uint32_t result = doc::rgba_geta(source) ?
+        m_database.remap(rgb, m_activeSet) :
+        m_database.midtone(m_activeSet);
       dst->putPixel(x, y, doc::rgba(
         (result >> 16) & 0xFF,
         (result >> 8) & 0xFF,
