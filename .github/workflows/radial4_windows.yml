@@ -66,6 +66,8 @@ jobs:
           python3 apply_patch.py upstream
           python3 apply_paint3d.py upstream --check
           python3 apply_paint3d.py upstream
+          python3 apply_picker_fix.py upstream --check
+          python3 apply_picker_fix.py upstream
 
       - name: Compile LibreSprite
         shell: msys2 {0}
