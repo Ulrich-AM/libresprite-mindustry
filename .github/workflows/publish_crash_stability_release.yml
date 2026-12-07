@@ -1,0 +1,67 @@
+name: Publish LibreSprite Mindustry v0.2.2 Crash Stability
+
+on:
+  workflow_run:
+    workflows: ["Build LibreSprite Radial4 (Windows)"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish crash-stability test build
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == '9af82cb250788e9a4fcfb7767e0d1fa109bfdc13'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download successful Windows artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir release
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" \
+            -n LibreSprite-Radial4-Windows -D release
+          test -s release/Radial4-Windows.zip
+          unzip -tq release/Radial4-Windows.zip
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libresprite.exe'
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/SDL3.dll'
+          mv release/Radial4-Windows.zip release/LibreSprite-Mindustry-v0.2.2-Windows.zip
+
+      - name: Publish prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mindustry-v0.2.2
+          SOURCE_SHA: 9af82cb250788e9a4fcfb7767e0d1fa109bfdc13
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Already published"
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          ## v0.2.2: Crash stability improvements
+
+          Investigated intermittent silent LibreSprite exits in the custom build. Identified two risks:
+
+          - The 3D Paint palette dropdown previously deleted all its items on every context bar refresh, while its popup could still be using those items. The dropdown now caches its palette data, updates without rebuilding when unchanged, and closes the popup before removing items when the palette actually changes.
+          - The 3D Paint ink previously read from source-image coordinates without separately checking source-image bounds. These reads are now guarded, with the selected midtone used as the fallback.
+
+          Includes Radial4, 3D Paint, palette editing, and the HSV color-picker alignment fix.
+
+          This is a *test release*: successful Windows compilation and startup verification are not proof all intermittent crashes are gone. To capture a Windows crash dump if it occurs again, use the included `diagnostics/capture_libresprite_crash.ps1` script in the repository. Crash dumps can include private image data. Do not upload them publicly.
+
+          Extract the ZIP to a fresh folder and run Radial4-Windows/libresprite.exe.
+          EOF
+          gh release create "$TAG" release/LibreSprite-Mindustry-v0.2.2-Windows.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
+            --title "LibreSprite Mindustry v0.2.2 (Crash Stability)" \
+            --notes-file notes.md --prerelease
