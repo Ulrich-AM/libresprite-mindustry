@@ -53,13 +53,19 @@ public:
           !maskBitmap->getPixel(x-maskOrigin.x, y-maskOrigin.y))
         continue;
 
-      const auto source = src->getPixel(x, y);
-      // Fully transparent pixels are always treated as unknown
+      // The destination canvas may be expanded around a partially
+      // populated cel. Never read outside its source image.
+      const bool insideSource =
+        (x >= 0 && x < src->width() &&
+         y >= 0 && y < src->height());
+      const auto source = insideSource ? src->getPixel(x, y) : 0u;
+
+      // Transparent or unavailable source pixels use the target midtone.
       const uint32_t rgb =
         ((uint32_t)doc::rgba_getr(source) << 16) |
         ((uint32_t)doc::rgba_getg(source) << 8) |
          (uint32_t)doc::rgba_getb(source);
-      const uint32_t result = doc::rgba_geta(source) ?
+      const uint32_t result = (insideSource && doc::rgba_geta(source)) ?
         m_database.remap(rgb, m_activeSet) :
         m_database.midtone(m_activeSet);
       dst->putPixel(x, y, doc::rgba(
