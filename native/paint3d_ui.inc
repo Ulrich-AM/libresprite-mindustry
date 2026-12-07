@@ -23,15 +23,34 @@ public:
 
   void refresh() {
     auto& pref = Preferences::instance().paint3d;
-    auto db = tools::Paint3DPaletteDatabase::fromString(pref.paletteData());
+    const std::string stored = pref.paletteData();
+    auto db = tools::Paint3DPaletteDatabase::fromString(stored);
+
+    int index = pref.selectedSet();
+    if (index < 0 || index >= (int)db.sets.size())
+      index = 0;
+
+    // Do not delete palette items on every context bar refresh.
+    // When a dropdown is open, the popup is holding these same widgets.
+    if (stored == m_cachedPaletteData &&
+        getItemCount() == (int)db.sets.size()) {
+      if (getSelectedItemIndex() != index) {
+        m_refreshing = true;
+        setSelectedItemIndex(index);
+        m_refreshing = false;
+      }
+      return;
+    }
+
+    // A palette edit can change the set list, so close the popup before
+    // deleting the items it references.
+    closeListBox();
     m_refreshing = true;
     removeAllItems();
     for (const auto& set : db.sets)
       addItem(set.name);
-    int index = pref.selectedSet();
-    if (index < 0 || index >= (int)db.sets.size())
-      index = 0;
     setSelectedItemIndex(index);
+    m_cachedPaletteData = stored;
     m_refreshing = false;
   }
 
@@ -44,6 +63,7 @@ protected:
 
 private:
   bool m_refreshing;
+  std::string m_cachedPaletteData;
 };
 
 static bool paint3d_edit_set_dialog()
