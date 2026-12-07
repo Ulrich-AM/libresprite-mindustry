@@ -40,6 +40,22 @@ The GitHub Actions workflow in \`.github/workflows/radial4_windows.yml\` downloa
 
 Local builds are available through \`build_windows_ucrt64.sh\` in MSYS2 UCRT64 on Windows.
 
+## Investigating unexpected exits
+
+This custom build includes a native palette dropdown and paint ink. A past version could destroy palette dropdown entries while its selection popup was open. This repository now caches palette data so ordinary context-bar updates do **not** recreate the dropdown widgets. The 3D Paint brush also guards source-image reads when an editing operation expands the destination canvas.
+
+To capture a silent Windows crash, open PowerShell in the repository's `diagnostics` folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\capture_libresprite_crash.ps1
+```
+
+If LibreSprite terminates unexpectedly, check `%LOCALAPPDATA%\LibreSpriteMindustry\CrashDumps` for a .dmp file. It can be opened in WinDbg Preview or Visual Studio for a call stack. You can disable the capture by running the script again with `-Disable`.
+
+**Privacy:** Full crash dumps can include artwork pixels, file paths, and other sensitive application memory. Do not upload them publicly.
+
+Tests should separately cover the following combinations: normal brush without custom features, Radial4 only, 3D Paint only, both enabled, opening/closing the palette dropdown, editing palette sets, changing tools, and drawing near canvas edges.
+
 ## Technical notes
 
 - The patch is kept separate from upstream source for easier upgrades.
