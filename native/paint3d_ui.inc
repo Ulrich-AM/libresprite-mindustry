@@ -124,6 +124,10 @@ static bool paint3d_edit_set_dialog()
   content->addChild(buttons);
   window.addChild(content);
 
+  // Keep room for all eight rows, so changing the shade count does not
+  // resize a live modal window while its dropdown popup is handling a click.
+  window.setMinSize(gfx::Size(500*guiscale(), 415*guiscale()));
+
   bool loading = false;
   bool changed = false;
   int currentCount = minShades;
