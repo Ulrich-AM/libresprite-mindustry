@@ -30,8 +30,7 @@ public:
     if (index < 0 || index >= (int)db.sets.size())
       index = 0;
 
-    // Do not delete palette items on every context bar refresh.
-    // When a dropdown is open, the popup is holding these same widgets.
+    // Never destroy dropdown items during ordinary toolbar refresh.
     if (stored == m_cachedPaletteData &&
         getItemCount() == (int)db.sets.size()) {
       if (getSelectedItemIndex() != index) {
@@ -42,8 +41,6 @@ public:
       return;
     }
 
-    // A palette edit can change the set list, so close the popup before
-    // deleting the items it references.
     closeListBox();
     m_refreshing = true;
     removeAllItems();
@@ -70,6 +67,8 @@ static bool paint3d_edit_set_dialog()
 {
   auto& pref = Preferences::instance().paint3d;
   auto db = tools::Paint3DPaletteDatabase::fromString(pref.paletteData());
+  constexpr int maxShades = tools::Paint3DPaletteDatabase::kMaxShades;
+  constexpr int minShades = tools::Paint3DPaletteDatabase::kMinShades;
 
   Window window(Window::WithTitleBar, "3D Paint Palette Sets");
   Box* content = new Box(VERTICAL);
@@ -78,30 +77,40 @@ static bool paint3d_edit_set_dialog()
   content->addChild(choose);
 
   Entry* name = new Entry(60, "%s", "");
-  Entry* shadow = new Entry(8, "%s", "");
-  Entry* midtone = new Entry(8, "%s", "");
-  Entry* highlight = new Entry(8, "%s", "");
-  Entry* shadowExtras = new Entry(250, "%s", "");
-  Entry* midtoneExtras = new Entry(250, "%s", "");
-  Entry* highlightExtras = new Entry(250, "%s", "");
+  ComboBox* shadeCount = new ComboBox;
+  for (int count = minShades; count <= maxShades; ++count)
+    shadeCount->addItem(std::to_string(count));
 
-  auto row = [&](const char* title, Entry* field) {
+  auto headerRow = new Box(HORIZONTAL);
+  headerRow->addChild(new Label("Name"));
+  headerRow->addChild(name);
+  headerRow->addChild(new Label("Shade slots"));
+  headerRow->addChild(shadeCount);
+  content->addChild(headerRow);
+  content->addChild(new Label("Darkest to lightest. Aliases are optional comma-separated hex colors."));
+
+  std::array<Entry*, maxShades> colors;
+  std::array<Entry*, maxShades> extras;
+  std::array<Box*, maxShades> shadeRows;
+  for (int i = 0; i < maxShades; ++i) {
+    colors[i] = new Entry(8, "%s", "");
+    extras[i] = new Entry(250, "%s", "");
+    colors[i]->setMinSize(gfx::Size(95*guiscale(), 0));
+    extras[i]->setMinSize(gfx::Size(170*guiscale(), 0));
+
     Box* line = new Box(HORIZONTAL);
-    line->addChild(new Label(title));
-    field->setMinSize(gfx::Size(160*guiscale(), 0));
-    line->addChild(field);
+    std::string label = "Shade " + std::to_string(i+1);
+    if (i == 0) label += " (dark)";
+    if (i == maxShades-1) label += " (light)";
+    line->addChild(new Label(label));
+    line->addChild(colors[i]);
+    line->addChild(new Label("Aliases"));
+    line->addChild(extras[i]);
     content->addChild(line);
-  };
-
-  row("Name", name);
-  row("Shadow", shadow);
-  row("Midtone", midtone);
-  row("Highlight", highlight);
-  content->addChild(new Label("Optional aliases (comma-separated hex colors)"));
-  row("Shadow aliases", shadowExtras);
-  row("Midtone aliases", midtoneExtras);
-  row("Highlight aliases", highlightExtras);
-  content->addChild(new Label("Unregistered pixels are painted with the selected midtone"));
+    shadeRows[i] = line;
+  }
+  content->addChild(new Label("Unknown pixels use the first middle shade (slot 3 of 6)."));
+  content->addChild(new Label("Save changes before selecting a different palette set."));
 
   Box* buttons = new Box(HORIZONTAL);
   Button* save = new Button("Save set");
@@ -117,35 +126,100 @@ static bool paint3d_edit_set_dialog()
 
   bool loading = false;
   bool changed = false;
+  int currentCount = minShades;
+
+  auto showRows = [&](int count) {
+    for (int i = 0; i < maxShades; ++i)
+      shadeRows[i]->setVisible(i < count);
+    window.layout();
+  };
+
+  auto readCurrent = [&](tools::Paint3DSet& result) {
+    result.name = tools::Paint3DPaletteDatabase::trim(name->text());
+    result.shades.resize(currentCount);
+    result.aliases.resize(currentCount);
+    bool valid = true;
+    for (int i = 0; i < currentCount; ++i) {
+      if (!tools::Paint3DPaletteDatabase::parseHex(
+          tools::Paint3DPaletteDatabase::trim(colors[i]->text()),
+          result.shades[i]))
+        valid = false;
+      if (!tools::Paint3DPaletteDatabase::parseAliases(
+          extras[i]->text(), result.aliases[i]))
+        valid = false;
+    }
+    return valid;
+  };
+
+  auto fillColors = [&](const tools::Paint3DSet& set) {
+    const int n = (int)set.shades.size();
+    for (int i = 0; i < maxShades; ++i) {
+      if (i < n) {
+        colors[i]->setText(tools::Paint3DPaletteDatabase::hex(set.shades[i]));
+        extras[i]->setText(tools::Paint3DPaletteDatabase::aliasText(set.aliases[i]));
+      }
+      else {
+        colors[i]->setText("");
+        extras[i]->setText("");
+      }
+    }
+    currentCount = n;
+  };
 
   auto select = [&](int index) {
     if (index < 0 || index >= (int)db.sets.size())
       return;
+    loading = true;
     const auto& set = db.sets[index];
     name->setText(set.name);
-    shadow->setText(tools::Paint3DPaletteDatabase::hex(set.shades[0]));
-    midtone->setText(tools::Paint3DPaletteDatabase::hex(set.shades[1]));
-    highlight->setText(tools::Paint3DPaletteDatabase::hex(set.shades[2]));
-    shadowExtras->setText(tools::Paint3DPaletteDatabase::aliasText(set.aliases[0]));
-    midtoneExtras->setText(tools::Paint3DPaletteDatabase::aliasText(set.aliases[1]));
-    highlightExtras->setText(tools::Paint3DPaletteDatabase::aliasText(set.aliases[2]));
+    fillColors(set);
+    shadeCount->setSelectedItemIndex(currentCount-minShades);
+    showRows(currentCount);
+    loading = false;
   };
 
   auto refresh = [&](int index) {
     loading = true;
+    choose->closeListBox();
     choose->removeAllItems();
     for (const auto& set : db.sets)
       choose->addItem(set.name);
     if (index >= (int)db.sets.size()) index = (int)db.sets.size()-1;
     if (index < 0) index = 0;
     choose->setSelectedItemIndex(index);
-    select(index);
     loading = false;
+    select(index);
   };
 
   choose->Change.connect([&]() {
     if (!loading)
       select(choose->getSelectedItemIndex());
+  });
+
+  shadeCount->Change.connect([&]() {
+    if (loading)
+      return;
+    const int nextCount = shadeCount->getSelectedItemIndex()+minShades;
+    if (nextCount < minShades || nextCount > maxShades ||
+        nextCount == currentCount)
+      return;
+
+    // Resample the edited colors in the dialog and preserve previous shades
+    // as recognized aliases. Invalid unfinished edits stay in place.
+    tools::Paint3DSet before;
+    if (readCurrent(before)) {
+      const auto resized =
+        tools::Paint3DPaletteDatabase::resizeSet(before, nextCount);
+      fillColors(resized);
+    }
+    else {
+      for (int i = currentCount; i < nextCount; ++i) {
+        colors[i]->setText(colors[currentCount-1]->text());
+        extras[i]->setText("");
+      }
+      currentCount = nextCount;
+    }
+    showRows(currentCount);
   });
 
   save->Click.connect([&](Event&) {
@@ -154,24 +228,13 @@ static bool paint3d_edit_set_dialog()
       return;
 
     tools::Paint3DSet updated;
-    updated.name = tools::Paint3DPaletteDatabase::trim(name->text());
-    if (updated.name.empty() || updated.name.find_first_of("|;") != std::string::npos) {
-      Alert::show("A palette name cannot be empty or contain | or ;");
+    if (!readCurrent(updated)) {
+      Alert::show("Use six-digit hex colors, e.g. #B42222. Separate aliases with commas.");
       return;
     }
-
-    Entry* fields[] = {shadow, midtone, highlight};
-    Entry* extras[] = {shadowExtras, midtoneExtras, highlightExtras};
-    bool valid = true;
-    for (int i = 0; i < 3; ++i) {
-      valid = tools::Paint3DPaletteDatabase::parseHex(
-        tools::Paint3DPaletteDatabase::trim(fields[i]->text()),
-        updated.shades[i]) && valid;
-      valid = tools::Paint3DPaletteDatabase::parseAliases(
-        extras[i]->text(), updated.aliases[i]) && valid;
-    }
-    if (!valid) {
-      Alert::show("Use six-digit hex colors, e.g. #B42222. Separate aliases with commas.");
+    if (updated.name.empty() ||
+        updated.name.find_first_of("|;") != std::string::npos) {
+      Alert::show("A palette name cannot be empty or contain | or ;");
       return;
     }
 
