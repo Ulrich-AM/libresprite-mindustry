@@ -1,0 +1,86 @@
+name: Publish LibreSprite Mindustry v0.3.0 (Variable Shades)
+
+on:
+  workflow_run:
+    workflows: ["Build LibreSprite Radial4 (Windows)"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish verified six-shade Windows build
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify source revision supports variable shade counts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/native/paint3d_palette.h?ref=$SOURCE_SHA" \
+            --jq .content | base64 --decode > palette.h
+          grep -Fq 'kMaxShades = 8' palette.h
+          grep -Fq 'mapTone(' palette.h
+          grep -Fq '|v2|' palette.h
+
+      - name: Download the tested Windows executable
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" \
+            -n LibreSprite-Radial4-Windows -D release
+          test -s release/Radial4-Windows.zip
+          unzip -tq release/Radial4-Windows.zip
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libresprite.exe'
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/SDL3.dll'
+          mv release/Radial4-Windows.zip release/LibreSprite-Mindustry-v0.3.0-Windows.zip
+
+      - name: Publish v0.3.0 prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mindustry-v0.3.0
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists."
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          ## v0.3.0: Flexible shading palettes (3 to 8 slots)
+
+          The native 3D Paint palette editor now supports **3, 4, 5, 6, 7, or 8 shade slots** per material, including full six-shade palettes.
+
+          - Choose the shade count in **3D Paint → Sets... → Shade slots**
+          - Enter each exact shade color in darkest-to-lightest order
+          - Assign optional aliases to each individual shade slot
+          - Three-shade palettes from older versions load automatically
+          - Increasing slot count interpolates starting shades and keeps original colors as aliases
+          - Painting across different shade counts maps positions proportionally
+          - Unknown and transparent pixels use the first central destination shade, slot 3 of 6
+
+          Also includes the previous Radial4, 3D Paint, color picker fix and palette stability patches.
+
+          ## Install
+
+          Download the Windows ZIP and extract to a **fresh folder**. Open Radial4-Windows and launch libresprite.exe. Do not mix DLLs with previous builds.
+
+          Windows CI validates the C++ shade-mapping tests, compiles the full application, checks SDL3 and smoke-tests startup. This is a prerelease pending interactive drawing and palette-editor testing.
+          EOF
+          gh release create "$TAG" release/LibreSprite-Mindustry-v0.3.0-Windows.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
+            --title "LibreSprite Mindustry v0.3.0 (3–8 Shade Palettes)" \
+            --notes-file notes.md --prerelease
