@@ -10,7 +10,7 @@ The **R4** button in the symmetry toolbar combines horizontal and vertical mirro
 
 ### 3D Paint
 
-Paint over existing shades with another material's three-tone palette. 3D Paint reads the color *already under the brush* and paints the corresponding tone from the chosen material set.
+Paint over existing shades with another material's palette. Each material set can have **3 to 8 shade slots**, including **6-shade palettes**. 3D Paint reads the color *already under the brush* and paints the corresponding shade from the chosen material set.
 
 | Existing pixel | Selected red set produces |
 |---|---|
@@ -26,7 +26,7 @@ The palette editor lets you:
 - add any number of shadow, midtone, and highlight **aliases** as comma-separated \`#RRGGBB\` values
 - keep the palette sets between sessions using LibreSprite preferences
 
-The current implementation is restricted to **RGB sprites** and exact six-digit RGB matches. It produces opaque paint colors and treats unknown pixels as the target midtone. Indexed and grayscale sprites use LibreSprite's original painting behavior.
+The current implementation is restricted to **RGB sprites** and exact six-digit RGB matches. It produces opaque paint colors and treats unknown pixels as the destination's first central shade. Indexed and grayscale sprites use LibreSprite's original painting behavior.
 
 Normal erasing and non-paint effects remain unchanged. Existing pixel colors map by their registered tone even when they belong to a different material set.
 
