@@ -34,6 +34,7 @@ python3 "$ROOT/tests/test_patch_application.py"
 python3 "$ROOT/tests/test_native_algorithm.py"
 python3 "$ROOT/tests/test_paint3d_palette.py"
 python3 "$ROOT/tests/test_gradient.py"
+python3 "$ROOT/tests/test_bundle_windows.py"
 
 if [[ ! -d "$SRC/.git" ]]; then
   git clone --recursive https://github.com/LibreSprite/LibreSprite.git "$SRC"
@@ -67,10 +68,8 @@ cmake --build "$SRC/build" --target libresprite --parallel 4
 EXE="$SRC/build/bin/libresprite.exe"
 test -f "$EXE"
 rm -f "$SRC/build/bin/gen.exe"
-node "$SRC/packaging/windows/package_win.js" "$EXE"
-# sdl2-compat opens SDL3.dll dynamically, so the import scanner may miss it
-test -s /ucrt64/bin/SDL3.dll
-cp -f /ucrt64/bin/SDL3.dll "$SRC/build/bin/SDL3.dll"
+python3 "$ROOT/bundle_windows.py" "$SRC/build/bin"
+test -s "$SRC/build/bin/libpixman-1-0.dll"
 
 python3 - "$SRC/build/bin" "$ROOT/Radial4-Windows.zip" <<'PY'
 from pathlib import Path

@@ -56,6 +56,7 @@ jobs:
           python3 tests/test_paint3d_palette.py
           python3 tests/test_crash_regressions.py
           python3 tests/test_gradient.py
+          python3 tests/test_bundle_windows.py
 
       - name: Download pinned LibreSprite source and apply patch
         shell: msys2 {0}
@@ -86,10 +87,8 @@ jobs:
         run: |
           set -euo pipefail
           rm -f upstream/build/bin/gen.exe
-          node upstream/packaging/windows/package_win.js upstream/build/bin/libresprite.exe
-          # sdl2-compat loads SDL3 dynamically, so DLL import scanning can miss it
-          test -s /ucrt64/bin/SDL3.dll
-          cp -f /ucrt64/bin/SDL3.dll upstream/build/bin/SDL3.dll
+          python3 bundle_windows.py upstream/build/bin
+          test -s upstream/build/bin/libpixman-1-0.dll
           python3 - <<'PY'
           from pathlib import Path
           import zipfile
