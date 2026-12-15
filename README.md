@@ -30,6 +30,10 @@ The current implementation is restricted to **RGB sprites** and exact six-digit 
 
 Normal erasing and non-paint effects remain unchanged. Existing pixel colors map by their registered tone even when they belong to a different material set.
 
+### Gradient mode
+
+Select the Line tool in an RGB sprite, click **Gradient...**, enable gradient mode, and apply the settings. Click and drag from the midpoint toward the edge. Choose linear, radial, seamless angular or cone lighting, exact bands or smooth interpolation, and a 3D Paint material or 2–16 custom hex colors. Drag direction sets the angular orientation; rotation adds an offset. Radial mode is light at the center by default. The default area uses the active selection if present or a circle otherwise; circle and canvas modes are also available and respect active selections. Alpha restriction preserves existing alpha. Gradient strokes ignore symmetry and take precedence over 3D Paint. Disable gradient mode for ordinary lines. Settings are session-only.
+
 ## Windows downloads
 
 See [Releases](https://github.com/Ulrich-AM/libresprite-mindustry/releases). Extract the portable ZIP to a fresh folder and run \`Radial4-Windows/libresprite.exe\`. Do not mix DLL files with an older installation.

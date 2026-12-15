@@ -33,6 +33,7 @@ pacman -S --needed --noconfirm \
 python3 "$ROOT/tests/test_patch_application.py"
 python3 "$ROOT/tests/test_native_algorithm.py"
 python3 "$ROOT/tests/test_paint3d_palette.py"
+python3 "$ROOT/tests/test_gradient.py"
 
 if [[ ! -d "$SRC/.git" ]]; then
   git clone --recursive https://github.com/LibreSprite/LibreSprite.git "$SRC"
@@ -53,6 +54,11 @@ fi
 if [[ ! -f "$SRC/src/app/tools/paint3d_palette.h" ]]; then
   python3 "$ROOT/apply_paint3d.py" "$SRC" --check
   python3 "$ROOT/apply_paint3d.py" "$SRC"
+fi
+
+if [[ ! -f "$SRC/src/app/tools/gradient_math.h" ]]; then
+  python3 "$ROOT/apply_gradient.py" "$SRC" --check
+  python3 "$ROOT/apply_gradient.py" "$SRC"
 fi
 
 cmake -S "$SRC" -B "$SRC/build" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
