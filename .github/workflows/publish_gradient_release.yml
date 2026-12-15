@@ -44,6 +44,8 @@ jobs:
           unzip -tq release/Radial4-Windows.zip
           unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libresprite.exe'
           unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/SDL3.dll'
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/SDL2.dll'
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libpixman-1-0.dll'
           mv release/Radial4-Windows.zip release/LibreSprite-Mindustry-v0.4.0-Windows.zip
 
       - name: Publish v0.4.0 prerelease
@@ -72,7 +74,7 @@ jobs:
           - Radial4, variable shade palettes and earlier fixes remain included
 
           Extract the Windows ZIP to a fresh folder and launch Radial4-Windows/libresprite.exe.
-          Windows CI checks compilation and startup, not interactive drawing. This is a test release.
+          Windows CI checks compilation, recursive dependency packaging and startup from the extracted ZIP, not interactive drawing. This is a test release.
           EOF
           gh release create "$TAG" release/LibreSprite-Mindustry-v0.4.0-Windows.zip \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \

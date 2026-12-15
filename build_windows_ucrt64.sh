@@ -35,6 +35,9 @@ python3 "$ROOT/tests/test_native_algorithm.py"
 python3 "$ROOT/tests/test_paint3d_palette.py"
 python3 "$ROOT/tests/test_gradient.py"
 python3 "$ROOT/tests/test_bundle_windows.py"
+mkdir -p "$ROOT/packaging-preflight"
+g++ -std=c++17 "$ROOT/tests/windows_packaging_probe.cpp" -o "$ROOT/packaging-preflight/probe.exe" -lSDL2 -lpixman-1
+python3 "$ROOT/bundle_windows.py" "$ROOT/packaging-preflight" --runtime "$(cygpath -am /ucrt64/bin)"
 
 if [[ ! -d "$SRC/.git" ]]; then
   git clone --recursive https://github.com/LibreSprite/LibreSprite.git "$SRC"
@@ -68,7 +71,7 @@ cmake --build "$SRC/build" --target libresprite --parallel 4
 EXE="$SRC/build/bin/libresprite.exe"
 test -f "$EXE"
 rm -f "$SRC/build/bin/gen.exe"
-python3 "$ROOT/bundle_windows.py" "$SRC/build/bin"
+python3 "$ROOT/bundle_windows.py" "$SRC/build/bin" --runtime "$(cygpath -am /ucrt64/bin)"
 test -s "$SRC/build/bin/libpixman-1-0.dll"
 
 python3 - "$SRC/build/bin" "$ROOT/Radial4-Windows.zip" <<'PY'

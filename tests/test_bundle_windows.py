@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from bundle_windows import IMPORT, bundle
+from bundle_windows import IMPORT, bundle, resolve_dir
 
 
 class BundleTests(unittest.TestCase):
@@ -12,6 +12,18 @@ class BundleTests(unittest.TestCase):
         raw = "\tDLL Name: libpixman-1-0.dll\r\n\tDLL Name: api-ms-win-core-file-l1-1-0.dll\r\n"
         self.assertEqual(IMPORT.findall(raw), [
             "libpixman-1-0.dll", "api-ms-win-core-file-l1-1-0.dll"])
+
+    def test_msys_native_path_conversion(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d)
+            def convert(value, flag):
+                self.assertEqual(value, "/ucrt64/bin")
+                return str(target)
+            self.assertEqual(resolve_dir("/ucrt64/bin", convert), target.resolve())
+
+    def test_complete_import_lines(self):
+        raw = "DLL Name: libpixman-1-0.dll\n\n    DLL Name: SDL2.dll\n"
+        self.assertEqual(IMPORT.findall(raw), ["libpixman-1-0.dll", "SDL2.dll"])
 
     def test_recursive_and_missing(self):
         with tempfile.TemporaryDirectory() as d:

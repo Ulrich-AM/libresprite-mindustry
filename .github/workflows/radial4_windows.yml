@@ -58,6 +58,20 @@ jobs:
           python3 tests/test_gradient.py
           python3 tests/test_bundle_windows.py
 
+      - name: Preflight real Windows dependencies before full compilation
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          mkdir -p packaging-preflight
+          g++ -std=c++17 tests/windows_packaging_probe.cpp -o packaging-preflight/probe.exe -lSDL2 -lpixman-1
+          python3 bundle_windows.py packaging-preflight --runtime "$(cygpath -am /ucrt64/bin)"
+          test -s packaging-preflight/SDL3.dll
+          test -s packaging-preflight/libpixman-1-0.dll
+
+      - name: Run isolated preflight executable
+        shell: pwsh
+        run: ./verify_windows_package.ps1 -Folder packaging-preflight -ExeName probe.exe
+
       - name: Download pinned LibreSprite source and apply patch
         shell: msys2 {0}
         run: |
@@ -87,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -f upstream/build/bin/gen.exe
-          python3 bundle_windows.py upstream/build/bin
+          python3 bundle_windows.py upstream/build/bin --runtime "$(cygpath -am /ucrt64/bin)"
           test -s upstream/build/bin/libpixman-1-0.dll
           python3 - <<'PY'
           from pathlib import Path
@@ -105,35 +119,12 @@ jobs:
           print("Created Radial4-Windows.zip")
           PY
 
-      - name: Verify the packaged Windows SDL runtime and startup
+      - name: Verify the extracted portable ZIP and startup
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $appFolder = (Resolve-Path 'upstream/build/bin').Path
-          $exe = Join-Path $appFolder 'libresprite.exe'
-          $dll = Join-Path $appFolder 'SDL3.dll'
-          if (-not (Test-Path $dll)) { throw 'SDL3.dll missing from the portable build' }
-
-          @'
-          import os, sys, ctypes
-          from pathlib import Path
-          folder = Path("upstream/build/bin").resolve()
-          os.add_dll_directory(str(folder))
-          sdl = ctypes.WinDLL(str(folder / "SDL3.dll"))
-          sdl.SDL_GetVersion.restype = ctypes.c_int
-          version = sdl.SDL_GetVersion()
-          print("Bundled SDL3 version:", version // 1000000, (version // 1000) % 1000, version % 1000)
-          assert version >= 3002012, "SDL3.dll is older than the SDL2 compatibility requirement"
-          '@ | python -
-
-          # Only the package and Windows system directories may supply DLLs.
-          $env:PATH = "$appFolder;$env:SystemRoot\System32;$env:SystemRoot"
-          $process = Start-Process -FilePath $exe -ArgumentList '--version' -WorkingDirectory $appFolder -PassThru -NoNewWindow
-          if (-not $process.WaitForExit(30000)) {
-            $process.Kill()
-            throw 'Portable LibreSprite failed to exit after --version (possible GUI runtime error)'
-          }
-          if ($process.ExitCode -ne 0) { throw "Portable LibreSprite --version exited with $($process.ExitCode)" }
+          Expand-Archive -Path Radial4-Windows.zip -DestinationPath portable-smoke
+          ./verify_windows_package.ps1 -Folder portable-smoke/Radial4-Windows -ExeName libresprite.exe -AppArgs @('--version')
 
       - name: Upload portable LibreSprite with Radial4
         uses: actions/upload-artifact@v4
