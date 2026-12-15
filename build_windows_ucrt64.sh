@@ -36,7 +36,7 @@ python3 "$ROOT/tests/test_paint3d_palette.py"
 python3 "$ROOT/tests/test_gradient.py"
 python3 "$ROOT/tests/test_bundle_windows.py"
 mkdir -p "$ROOT/packaging-preflight"
-g++ -std=c++17 "$ROOT/tests/windows_packaging_probe.cpp" -o "$ROOT/packaging-preflight/probe.exe" -lSDL2 -lpixman-1
+g++ -std=c++17 $(pkg-config --cflags sdl2 pixman-1) "$ROOT/tests/windows_packaging_probe.cpp" -o "$ROOT/packaging-preflight/probe.exe" $(pkg-config --libs sdl2 pixman-1)
 python3 "$ROOT/bundle_windows.py" "$ROOT/packaging-preflight" --runtime "$(cygpath -am /ucrt64/bin)"
 
 if [[ ! -d "$SRC/.git" ]]; then

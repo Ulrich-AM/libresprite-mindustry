@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p packaging-preflight
-          g++ -std=c++17 tests/windows_packaging_probe.cpp -o packaging-preflight/probe.exe -lSDL2 -lpixman-1
+          g++ -std=c++17 $(pkg-config --cflags sdl2 pixman-1) tests/windows_packaging_probe.cpp -o packaging-preflight/probe.exe $(pkg-config --libs sdl2 pixman-1)
           python3 bundle_windows.py packaging-preflight --runtime "$(cygpath -am /ucrt64/bin)"
           test -s packaging-preflight/SDL3.dll
           test -s packaging-preflight/libpixman-1-0.dll
