@@ -55,6 +55,7 @@ jobs:
           python3 tests/test_native_algorithm.py
           python3 tests/test_paint3d_palette.py
           python3 tests/test_crash_regressions.py
+          python3 tests/test_gradient.py
 
       - name: Download pinned LibreSprite source and apply patch
         shell: msys2 {0}
@@ -69,6 +70,8 @@ jobs:
           python3 apply_paint3d.py upstream
           python3 apply_picker_fix.py upstream --check
           python3 apply_picker_fix.py upstream
+          python3 apply_gradient.py upstream --check
+          python3 apply_gradient.py upstream
 
       - name: Compile LibreSprite
         shell: msys2 {0}

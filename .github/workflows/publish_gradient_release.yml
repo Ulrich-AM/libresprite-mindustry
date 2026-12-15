@@ -1,0 +1,80 @@
+name: Publish LibreSprite Mindustry v0.4.0 (Gradient Tool)
+
+on:
+  workflow_run:
+    workflows: ["Build LibreSprite Radial4 (Windows)"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish verified gradient Windows build
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify source revision supports gradient mode
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/native/gradient_math.h?ref=$SOURCE_SHA" \
+            --jq .content | base64 --decode > palette.h
+          grep -Fq 'GradientMode' palette.h
+          grep -Fq 'gradientTone(' palette.h
+
+      - name: Download the tested Windows executable
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" \
+            -n LibreSprite-Radial4-Windows -D release
+          test -s release/Radial4-Windows.zip
+          unzip -tq release/Radial4-Windows.zip
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/libresprite.exe'
+          unzip -Z1 release/Radial4-Windows.zip | grep -Fx 'Radial4-Windows/SDL3.dll'
+          mv release/Radial4-Windows.zip release/LibreSprite-Mindustry-v0.4.0-Windows.zip
+
+      - name: Publish v0.4.0 prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mindustry-v0.4.0
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists."
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          ## v0.4.0: Gradient mode
+
+          Select the Line tool on an RGB sprite, click Gradient..., enable the mode and apply settings.
+          Drag from midpoint to edge to preview and apply. Disable gradient mode to draw ordinary lines.
+
+          - Linear, radial, seamless angular and cone lighting modes
+          - Existing 3D Paint palette or 2 to 16 custom hex colors
+          - Exact bands or smooth interpolation, rotation, repetitions, reverse and falloff
+          - Active selection, circular area or canvas; optional nontransparent-pixel restriction
+          - Ordinary undo and native drag preview; settings reset when restarting
+          - Radial4, variable shade palettes and earlier fixes remain included
+
+          Extract the Windows ZIP to a fresh folder and launch Radial4-Windows/libresprite.exe.
+          Windows CI checks compilation and startup, not interactive drawing. This is a test release.
+          EOF
+          gh release create "$TAG" release/LibreSprite-Mindustry-v0.4.0-Windows.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
+            --title "LibreSprite Mindustry v0.4.0 (Gradient Tool)" \
+            --notes-file notes.md --prerelease
